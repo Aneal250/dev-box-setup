@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>New machine setup</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,600;0,9..40,700;1,9..40,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header>
+      <span class="badge">MVP</span>
+      <div class="setup-name-wrap">
+        <input
+          type="text"
+          id="setupName"
+          class="setup-name"
+          maxlength="80"
+          placeholder="Name this setup…"
+          aria-label="Setup name — rename your checklist"
+        />
+      </div>
+      <p class="rename-hint">Rename above (e.g. “Work laptop 2025”) — saved in this browser.</p>
+      <div class="machine-type-wrap">
+        <label for="machineType" class="machine-type-label">Machine type</label>
+        <select id="machineType" class="machine-type-select" aria-label="Machine type">
+          <option value="mac">Mac</option>
+          <option value="linux">Linux</option>
+          <option value="windows">Windows</option>
+        </select>
+      </div>
+
+      <p class="subtitle">Check off apps and tools as you install them. Links open the official download or install page.</p>
+
+      <div class="progress-block">
+        <div class="progress-label">
+          <span>Overall progress</span>
+          <strong id="progressText">0 / 0</strong>
+        </div>
+        <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progressBar">
+          <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <button type="button" class="btn" id="exportBtn">Export checklist (.txt)</button>
+        <button type="button" class="btn btn-danger" id="resetBtn">Reset progress</button>
+      </div>
+    </header>
+
+    <main id="categories"></main>
+
+    <footer>
+      Data lives in <code>data.js</code>. Progress + name are stored in localStorage. Open via a local server if needed:
+      <code>npx serve .</code>
+    </footer>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
