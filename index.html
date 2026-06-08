@@ -3,7 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Checklist for setting up a new dev machine — tailored by role and platform." />
+  <meta name="color-scheme" content="dark" />
   <title>New machine setup</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✓</text></svg>" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,600;0,9..40,700;1,9..40,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -23,30 +26,51 @@
           aria-label="Setup name — rename your checklist"
         />
       </div>
-      <p class="rename-hint">Rename above (e.g. “Work laptop 2025”) — saved in this browser.</p>
-      <div class="machine-type-wrap">
-        <label for="machineType" class="machine-type-label">Machine type</label>
-        <select id="machineType" class="machine-type-select" aria-label="Machine type">
-          <option value="mac">Mac</option>
-          <option value="linux">Linux</option>
-          <option value="windows">Windows</option>
-        </select>
+      <p class="rename-hint" id="renameHint"></p>
+
+      <div class="filter-row">
+        <div class="filter-field">
+          <label for="setupRole" class="filter-label">Role</label>
+          <select id="setupRole" class="filter-select" aria-label="Setup role"></select>
+        </div>
+        <div class="filter-field">
+          <label for="machineType" class="filter-label">Machine</label>
+          <select id="machineType" class="filter-select" aria-label="Machine type">
+            <option value="mac">Mac</option>
+            <option value="linux">Linux</option>
+            <option value="windows">Windows</option>
+          </select>
+        </div>
       </div>
 
-      <p class="subtitle">Check off apps and tools as you install them. Links open the official download or install page.</p>
+      <p class="filter-hint" id="filterHint" aria-live="polite"></p>
+
+      <p class="subtitle">Pick a role to see a tailored checklist — office, kids, or technical. Check off items as you install them.</p>
 
       <div class="progress-block">
         <div class="progress-label">
-          <span>Overall progress</span>
+          <span id="progressLabel">Overall progress</span>
           <strong id="progressText">0 / 0</strong>
         </div>
-        <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progressBar">
+        <div
+          class="progress-track"
+          role="progressbar"
+          aria-labelledby="progressLabel"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+          id="progressBar"
+        >
           <div class="progress-fill" id="progressFill" style="width: 0%"></div>
         </div>
+        <p class="sr-only" id="progressLive" aria-live="polite" aria-atomic="true"></p>
       </div>
 
       <div class="toolbar">
-        <button type="button" class="btn" id="exportBtn">Export checklist (.txt)</button>
+        <button type="button" class="btn" id="exportBtn">Export (.txt)</button>
+        <button type="button" class="btn" id="exportJsonBtn">Export (.json)</button>
+        <button type="button" class="btn" id="importJsonBtn">Import (.json)</button>
+        <input type="file" id="importJsonInput" accept="application/json,.json" hidden />
         <button type="button" class="btn btn-danger" id="resetBtn">Reset progress</button>
       </div>
     </header>
@@ -54,7 +78,7 @@
     <main id="categories"></main>
 
     <footer>
-      Data lives in <code>data.js</code>. Progress + name are stored in localStorage. Open via a local server if needed:
+      Data lives in <code>data.js</code>. Progress, role, and name are stored in localStorage. Open via a local server if needed:
       <code>npx serve .</code>
     </footer>
   </div>

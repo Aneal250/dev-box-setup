@@ -1,18 +1,18 @@
 # New Machine Setup
 
-A simple checklist app for tracking apps and tools as you set up a new machine (Mac, Linux, or Windows). Check off items as you install them; each entry links to the official download or install page.
+A checklist app for tracking apps and tools as you set up a new machine. Pick your **role** and **platform** to see a tailored list; check off items as you install them.
 
 ## Features
 
 - **Named setups** — Give your checklist a name (e.g. “Work laptop 2025”). Stored in your browser.
-- **Machine type** — Choose Mac, Linux, or Windows (default labels update accordingly).
-- **Progress** — Overall progress bar and per-category counts. Progress and name are saved in `localStorage`.
-- **Export** — Export the checklist as a `.txt` file (markdown-style checkboxes).
+- **Role-based lists** — Office/everyday user, kids & family, software engineer, data analyst, mobile developer, or DevOps/platform. Items are tagged in `data.js`; untagged items (e.g. Chrome, 1Password) appear for every role.
+- **Machine type** — Mac, Linux, or Windows. Platform-specific download links and Mac-only tools (e.g. Xcode, Homebrew) are filtered automatically.
+- **Progress** — Overall progress bar and per-category counts based on **visible** items only. Saved in `localStorage`.
+- **Export** — Text export with checkboxes, notes, and URLs; JSON export for full backup.
+- **Import** — Restore setup name, role, machine type, and checkmarks from a JSON export.
 - **Reset** — Clear all checkmarks and start over.
 
 ## Run locally
-
-Open the app with a local server (recommended so paths resolve correctly):
 
 ```bash
 npx serve .
@@ -22,29 +22,28 @@ Then open the URL shown (e.g. `http://localhost:3000`). You can also open `index
 
 ## Project structure
 
-| File        | Purpose |
-|------------|---------|
-| `index.html` | Single-page app shell, header, progress, toolbar. |
-| `app.js`     | Logic: load/save state from `localStorage`, render categories, toggle checkboxes, export, reset. |
-| `data.js`    | **Catalog** — categories and items (id, name, url, optional note). Edit this to customize your checklist. |
-| `styles.css` | Layout and theme (dark UI, DM Sans + JetBrains Mono). |
+| File         | Purpose |
+|-------------|---------|
+| `index.html` | App shell, role/machine filters, progress, toolbar. |
+| `app.js`     | State, filtering, render, export/import, catalog version pruning. |
+| `data.js`    | **Catalog** — roles, categories, and items. Edit this to customize. |
+| `styles.css` | Layout and dark theme. |
 
 ## Customizing the checklist
 
-Edit **`data.js`**. The catalog is a single object `window.SETUP_CATALOG` with:
+Edit **`data.js`**. The catalog is `window.SETUP_CATALOG` with:
 
-- `version` — optional, for future use
+- `version` — bump when you change item IDs; stale checkmarks are pruned on load.
+- `roles` — `{ id, label, description? }` for the role dropdown.
 - `categories` — array of:
-  - `id` — unique category id
-  - `title` — section heading
-  - `description` — optional short text
+  - `id`, `title`, `description?`
   - `items` — array of:
-    - `id` — unique item id
-    - `name` — display name
-    - `url` — link for the “Get →” button (install/download page)
-    - `note` — optional extra line (e.g. “Mac App Store”)
-
-Add or remove categories and items to match your own setup workflow.
+    - `id` — unique item id (required)
+    - `name` — display name (required)
+    - `url` — string, or `{ mac, linux, windows }` for platform-specific links
+    - `note` — optional extra line
+    - `roles` — optional array of role ids; omit to show for all roles
+    - `platforms` — optional array of `mac` / `linux` / `windows`; omit for all platforms
 
 ## Tech
 
