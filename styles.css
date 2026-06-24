@@ -71,6 +71,24 @@ header {
   margin-bottom: 0.75rem;
 }
 
+.setups-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.setups-bar .filter-select {
+  flex: 1;
+  min-width: 12rem;
+}
+
+.btn[disabled] {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 .setup-name-wrap {
   display: flex;
   align-items: baseline;

@@ -1,12 +1,18 @@
 (function () {
   const STORAGE_KEY = "machine-setup-mvp";
+  const SCHEMA_VERSION = 2;
   const catalog = window.SETUP_CATALOG;
+  const Core = window.SetupCore;
   if (!catalog || !catalog.categories) {
     console.error("SETUP_CATALOG missing — load data.js first.");
     return;
   }
+  if (!Core) {
+    console.error("SetupCore missing — load core.js first.");
+    return;
+  }
 
-  const VALID_MACHINE_TYPES = ["mac", "linux", "windows"];
+  const VALID_MACHINE_TYPES = Core.VALID_MACHINE_TYPES;
   const DEFAULT_ROLE = "software-engineer";
   const LEGACY_DEFAULT_NAMES = ["New Mac setup", "New Linux setup", "New Windows setup"];
 
@@ -43,8 +49,11 @@
     return names;
   }
 
+  // The set of auto-generated names is fixed for the life of the page (it only
+  // depends on the catalog's roles), so compute it once. #3
+  const DEFAULT_SETUP_NAMES = new Set(allDefaultSetupNames());
   function isDefaultSetupName(name) {
-    return allDefaultSetupNames().includes(name);
+    return DEFAULT_SETUP_NAMES.has(name);
   }
 
   function allItemIds() {
@@ -54,6 +63,7 @@
     });
     return ids;
   }
+  const VALID_ITEM_IDS = new Set(allItemIds());
 
   function validateCatalog() {
     const seen = new Set();
@@ -69,95 +79,147 @@
             }
           });
         }
+        // #7 — catch typo'd platform values that would silently hide an item.
+        if (item.platforms) {
+          item.platforms.forEach((p) => {
+            if (!VALID_MACHINE_TYPES.includes(p)) {
+              console.warn(`Item ${item.id} references unknown platform: ${p}`);
+            }
+          });
+        }
+        if (item.url && typeof item.url === "object") {
+          Object.keys(item.url).forEach((k) => {
+            if (!VALID_MACHINE_TYPES.includes(k)) {
+              console.warn(`Item ${item.id} url has unknown platform key: ${k}`);
+            }
+          });
+        }
       });
     });
   }
   validateCatalog();
 
-  function pruneDone(done, catalogVersion) {
-    const validIds = new Set(allItemIds());
-    const pruned = {};
-    Object.keys(done || {}).forEach((id) => {
-      if (validIds.has(id)) pruned[id] = true;
-    });
-    return { done: pruned, catalogVersion };
-  }
-
-  function loadState() {
-    const catalogVersion = catalog.version || 1;
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) {
-        const machineType = "mac";
-        const role = DEFAULT_ROLE;
-        return {
-          setupName: getDefaultSetupName(role, machineType),
-          machineType,
-          role,
-          catalogVersion,
-          done: {},
-        };
-      }
-      const data = JSON.parse(raw);
-      const machineType = VALID_MACHINE_TYPES.includes(data.machineType)
-        ? data.machineType
-        : "mac";
-      const role = validRoleIds.includes(data.role) ? data.role : DEFAULT_ROLE;
-      const defaultName = getDefaultSetupName(role, machineType);
-      let setupName =
-        typeof data.setupName === "string" && data.setupName.trim()
-          ? data.setupName
-          : defaultName;
-      if (LEGACY_DEFAULT_NAMES.includes(setupName)) {
-        setupName = defaultName;
-      }
-      const storedVersion = data.catalogVersion || 1;
-      const done =
-        data.done && typeof data.done === "object" ? data.done : {};
-      const pruned =
-        storedVersion !== catalogVersion
-          ? pruneDone(done, catalogVersion)
-          : { done, catalogVersion: storedVersion };
-      return {
-        setupName,
-        machineType,
-        role,
-        catalogVersion: pruned.catalogVersion,
-        done: pruned.done,
-      };
-    } catch {
-      const machineType = "mac";
-      const role = DEFAULT_ROLE;
-      return {
-        setupName: getDefaultSetupName(role, machineType),
-        machineType,
-        role,
-        catalogVersion,
-        done: {},
-      };
-    }
-  }
-
-  function saveState(state) {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        setupName: state.setupName,
-        machineType: state.machineType,
-        role: state.role,
-        catalogVersion: state.catalogVersion,
-        done: state.done,
-      })
+  function genId() {
+    return (
+      "s-" +
+      Date.now().toString(36) +
+      "-" +
+      Math.random().toString(36).slice(2, 8)
     );
   }
 
-  let state = loadState();
-  if (state.catalogVersion !== (catalog.version || 1)) {
-    state.catalogVersion = catalog.version || 1;
-    saveState(state);
+  function newSetup(role, machineType) {
+    const r = validRoleIds.includes(role) ? role : DEFAULT_ROLE;
+    const m = VALID_MACHINE_TYPES.includes(machineType) ? machineType : "mac";
+    return {
+      id: genId(),
+      setupName: getDefaultSetupName(r, m),
+      role: r,
+      machineType: m,
+      done: {},
+    };
   }
 
+  // Coerce any stored setup object into a valid, current-version setup.
+  function normalizeSetup(data, storedVersion) {
+    const machineType = VALID_MACHINE_TYPES.includes(data.machineType)
+      ? data.machineType
+      : "mac";
+    const role = validRoleIds.includes(data.role) ? data.role : DEFAULT_ROLE;
+    const defaultName = getDefaultSetupName(role, machineType);
+    let setupName =
+      typeof data.setupName === "string" && data.setupName.trim()
+        ? data.setupName.trim()
+        : defaultName;
+    if (LEGACY_DEFAULT_NAMES.includes(setupName)) setupName = defaultName;
+    let done = data.done && typeof data.done === "object" ? data.done : {};
+    if (storedVersion !== (catalog.version || 1)) {
+      done = Core.pruneDone(done, VALID_ITEM_IDS);
+    }
+    return {
+      id: typeof data.id === "string" && data.id ? data.id : genId(),
+      setupName,
+      role,
+      machineType,
+      done,
+    };
+  }
+
+  function freshStore() {
+    const s = newSetup(DEFAULT_ROLE, "mac");
+    return {
+      schema: SCHEMA_VERSION,
+      catalogVersion: catalog.version || 1,
+      activeId: s.id,
+      setups: [s],
+    };
+  }
+
+  function loadStore() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return freshStore();
+      const data = JSON.parse(raw);
+      const storedVersion = (data && data.catalogVersion) || 1;
+
+      // New multi-setup shape.
+      if (data && Array.isArray(data.setups)) {
+        let setups = data.setups
+          .filter((s) => s && typeof s === "object")
+          .map((s) => normalizeSetup(s, storedVersion));
+        if (setups.length === 0) setups = [newSetup(DEFAULT_ROLE, "mac")];
+        let activeId = data.activeId;
+        if (!setups.some((s) => s.id === activeId)) activeId = setups[0].id;
+        return {
+          schema: SCHEMA_VERSION,
+          catalogVersion: catalog.version || 1,
+          activeId,
+          setups,
+        };
+      }
+
+      // Legacy single-setup shape — wrap it into one setup.
+      const setup = normalizeSetup(data || {}, storedVersion);
+      return {
+        schema: SCHEMA_VERSION,
+        catalogVersion: catalog.version || 1,
+        activeId: setup.id,
+        setups: [setup],
+      };
+    } catch {
+      return freshStore();
+    }
+  }
+
+  function saveStore() {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        schema: SCHEMA_VERSION,
+        catalogVersion: store.catalogVersion,
+        activeId: store.activeId,
+        setups: store.setups.map((s) => ({
+          id: s.id,
+          setupName: s.setupName,
+          role: s.role,
+          machineType: s.machineType,
+          done: s.done,
+        })),
+      })
+    );
+  }
+  // Existing call sites pass `state`; the whole store is persisted regardless.
+  const saveState = saveStore;
+
+  let store = loadStore();
+  let state = store.setups.find((s) => s.id === store.activeId);
+  // Persist once on load so any migration (legacy → multi, version prune) sticks.
+  saveStore();
+
   const els = {
+    setupSwitcher: document.getElementById("setupSwitcher"),
+    newSetupBtn: document.getElementById("newSetupBtn"),
+    deleteSetupBtn: document.getElementById("deleteSetupBtn"),
     setupName: document.getElementById("setupName"),
     renameHint: document.getElementById("renameHint"),
     setupRole: document.getElementById("setupRole"),
@@ -175,39 +237,35 @@
     importJsonInput: document.getElementById("importJsonInput"),
   };
 
-  function itemMatchesRole(item, roleId) {
-    if (!item.roles || item.roles.length === 0) return true;
-    return item.roles.includes(roleId);
-  }
-
-  function itemMatchesPlatform(item, machineType) {
-    if (!item.platforms || item.platforms.length === 0) return true;
-    return item.platforms.includes(machineType);
-  }
-
   function visibleItems(category) {
     return (category.items || []).filter(
       (item) =>
-        itemMatchesRole(item, state.role) &&
-        itemMatchesPlatform(item, state.machineType)
+        Core.itemMatchesRole(item, state.role) &&
+        Core.itemMatchesPlatform(item, state.machineType)
     );
   }
 
+  // Single source of truth for per-category counts. #5
+  function categoryStats(category) {
+    const items = visibleItems(category);
+    let done = 0;
+    items.forEach((i) => {
+      if (state.done[i.id]) done++;
+    });
+    return { items, done, total: items.length };
+  }
+
   function resolveUrl(item) {
-    const url = item.url;
-    if (!url) return "#";
-    if (typeof url === "string") return url;
-    return url[state.machineType] || url.mac || url.linux || url.windows || "#";
+    return Core.resolveUrl(item, state.machineType);
   }
 
   function totalCounts() {
     let total = 0;
     let done = 0;
     catalog.categories.forEach((cat) => {
-      visibleItems(cat).forEach((item) => {
-        total++;
-        if (state.done[item.id]) done++;
-      });
+      const s = categoryStats(cat);
+      total += s.total;
+      done += s.done;
     });
     return { total, done };
   }
@@ -246,7 +304,7 @@
   function toggle(id, checked) {
     if (checked) state.done[id] = true;
     else delete state.done[id];
-    saveState(state);
+    saveStore();
     renderProgress();
     const esc =
       typeof CSS !== "undefined" && CSS.escape
@@ -259,11 +317,10 @@
 
   function updateCategoryMeta() {
     catalog.categories.forEach((cat) => {
-      const items = visibleItems(cat);
-      if (items.length === 0) return;
-      const d = items.filter((i) => state.done[i.id]).length;
+      const { total, done } = categoryStats(cat);
+      if (total === 0) return;
       const meta = document.querySelector(`[data-category-meta="${cat.id}"]`);
-      if (meta) meta.textContent = `${d} / ${items.length} done`;
+      if (meta) meta.textContent = `${done} / ${total} done`;
     });
   }
 
@@ -282,19 +339,42 @@
     els.setupRole.value = state.role;
   }
 
+  function populateSetupSwitcher() {
+    if (!els.setupSwitcher) return;
+    els.setupSwitcher.innerHTML = "";
+    store.setups.forEach((s) => {
+      const opt = document.createElement("option");
+      opt.value = s.id;
+      opt.textContent = s.setupName;
+      els.setupSwitcher.appendChild(opt);
+    });
+    els.setupSwitcher.value = store.activeId;
+    if (els.deleteSetupBtn) els.deleteSetupBtn.disabled = store.setups.length <= 1;
+  }
+
+  // Keep the active option's label in sync while the name is being edited.
+  function syncSwitcherLabel() {
+    if (!els.setupSwitcher) return;
+    const opt = Array.from(els.setupSwitcher.options).find(
+      (o) => o.value === store.activeId
+    );
+    if (opt) opt.textContent = state.setupName;
+  }
+
   function render() {
     els.setupName.value = state.setupName;
     if (els.machineType) els.machineType.value = state.machineType;
     if (els.setupRole) els.setupRole.value = state.role;
-    els.categories.innerHTML = "";
+
+    // Build off-DOM and insert once to avoid layout thrash. #6
+    const frag = document.createDocumentFragment();
 
     catalog.categories.forEach((cat) => {
-      const items = visibleItems(cat);
+      const { items, done: doneInCat } = categoryStats(cat);
       if (items.length === 0) return;
 
       const section = document.createElement("section");
       section.className = "category";
-      const doneInCat = items.filter((i) => state.done[i.id]).length;
 
       section.innerHTML = `
         <div class="category-head">
@@ -316,23 +396,29 @@
         const li = document.createElement("li");
         li.className = "item" + (checked ? " done" : "");
         li.dataset.itemId = item.id;
+        // #1 — only render a real link; skip the dead "Get →" when no URL.
+        const action =
+          itemUrl !== "#"
+            ? `<a href="${Core.escapeAttr(itemUrl)}" target="_blank" rel="noopener noreferrer">Get →</a>`
+            : "";
         li.innerHTML = `
           <input type="checkbox" id="chk-${escapeHtml(item.id)}" ${checked ? "checked" : ""} aria-label="Installed: ${escapeHtml(item.name)}" />
           <div class="item-body">
             <label for="chk-${escapeHtml(item.id)}" class="item-name">${escapeHtml(item.name)}</label>
             ${item.note ? `<div class="item-note">${escapeHtml(item.note)}</div>` : ""}
           </div>
-          <div class="item-actions">
-            <a href="${escapeAttr(itemUrl)}" target="_blank" rel="noopener noreferrer">Get →</a>
-          </div>
+          <div class="item-actions">${action}</div>
         `;
         const cb = li.querySelector('input[type="checkbox"]');
         cb.addEventListener("change", () => toggle(item.id, cb.checked));
         ul.appendChild(li);
       });
 
-      els.categories.appendChild(section);
+      frag.appendChild(section);
     });
+
+    els.categories.innerHTML = "";
+    els.categories.appendChild(frag);
 
     renderProgress();
   }
@@ -343,25 +429,6 @@
     return div.innerHTML;
   }
 
-  function escapeAttr(s) {
-    return String(s)
-      .replace(/&/g, "&amp;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;")
-      .replace(/</g, "&lt;");
-  }
-
-  function sanitizeFilename(name) {
-    return (
-      String(name)
-        .trim()
-        .replace(/[^\w\s-]/g, "")
-        .replace(/\s+/g, "-")
-        .replace(/-+/g, "-")
-        .slice(0, 60) || "setup-checklist"
-    );
-  }
-
   function applyDefaultNameIfNeeded() {
     if (isDefaultSetupName(state.setupName)) {
       state.setupName = getDefaultSetupName(state.role, state.machineType);
@@ -369,13 +436,22 @@
     }
   }
 
+  function debounce(fn, ms) {
+    let t;
+    return function () {
+      clearTimeout(t);
+      t = setTimeout(fn, ms);
+    };
+  }
+  const debouncedSave = debounce(saveStore, 250); // #4
+
   els.setupName.addEventListener("input", () => {
     const trimmed = els.setupName.value.trim();
-    if (trimmed) {
-      state.setupName = trimmed;
-      saveState(state);
-      renderProgress();
-    }
+    if (!trimmed) return;
+    state.setupName = trimmed;
+    syncSwitcherLabel();
+    document.title = `${state.setupName} — ${els.progressText.textContent}`;
+    debouncedSave();
   });
 
   els.setupName.addEventListener("blur", () => {
@@ -383,19 +459,61 @@
     if (!trimmed) {
       state.setupName = getDefaultSetupName(state.role, state.machineType);
       els.setupName.value = state.setupName;
-      saveState(state);
-    } else if (state.setupName !== trimmed) {
+    } else {
       state.setupName = trimmed;
-      saveState(state);
     }
+    syncSwitcherLabel();
+    saveStore();
+    renderProgress();
   });
+
+  if (els.setupSwitcher) {
+    els.setupSwitcher.addEventListener("change", () => {
+      const next = store.setups.find((s) => s.id === els.setupSwitcher.value);
+      if (!next) return;
+      store.activeId = next.id;
+      state = next;
+      saveStore();
+      render();
+    });
+  }
+
+  if (els.newSetupBtn) {
+    els.newSetupBtn.addEventListener("click", () => {
+      const s = newSetup(state.role, state.machineType);
+      store.setups.push(s);
+      store.activeId = s.id;
+      state = s;
+      saveStore();
+      populateSetupSwitcher();
+      render();
+      els.setupName.focus();
+      els.setupName.select();
+    });
+  }
+
+  if (els.deleteSetupBtn) {
+    els.deleteSetupBtn.addEventListener("click", () => {
+      if (store.setups.length <= 1) return;
+      if (!confirm(`Delete setup “${state.setupName}”? This can't be undone.`)) {
+        return;
+      }
+      store.setups = store.setups.filter((s) => s.id !== store.activeId);
+      store.activeId = store.setups[0].id;
+      state = store.setups[0];
+      saveStore();
+      populateSetupSwitcher();
+      render();
+    });
+  }
 
   if (els.setupRole) {
     els.setupRole.addEventListener("change", () => {
       const v = els.setupRole.value;
       state.role = validRoleIds.includes(v) ? v : DEFAULT_ROLE;
       applyDefaultNameIfNeeded();
-      saveState(state);
+      syncSwitcherLabel();
+      saveStore();
       render();
     });
   }
@@ -405,7 +523,8 @@
       const v = els.machineType.value;
       state.machineType = VALID_MACHINE_TYPES.includes(v) ? v : "mac";
       applyDefaultNameIfNeeded();
-      saveState(state);
+      syncSwitcherLabel();
+      saveStore();
       render();
     });
   }
@@ -413,7 +532,7 @@
   els.resetBtn.addEventListener("click", () => {
     if (!confirm("Clear all checkmarks for this setup?")) return;
     state.done = {};
-    saveState(state);
+    saveStore();
     render();
   });
 
@@ -435,7 +554,7 @@
         const url = resolveUrl(i);
         let line = `${mark} ${i.name}`;
         if (i.note) line += ` — ${i.note}`;
-        line += `\n    ${url}`;
+        if (url !== "#") line += `\n    ${url}`;
         lines.push(line);
       });
       lines.push("");
@@ -447,7 +566,7 @@
     const blob = new Blob([buildExportLines()], { type: "text/plain" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `${sanitizeFilename(state.setupName)}.txt`;
+    a.download = `${Core.sanitizeFilename(state.setupName)}.txt`;
     a.click();
     URL.revokeObjectURL(a.href);
   });
@@ -458,7 +577,7 @@
         setupName: state.setupName,
         role: state.role,
         machineType: state.machineType,
-        catalogVersion: state.catalogVersion,
+        catalogVersion: store.catalogVersion,
         done: state.done,
         exportedAt: new Date().toISOString(),
       };
@@ -467,7 +586,7 @@
       });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `${sanitizeFilename(state.setupName)}.json`;
+      a.download = `${Core.sanitizeFilename(state.setupName)}.json`;
       a.click();
       URL.revokeObjectURL(a.href);
     });
@@ -489,19 +608,13 @@
           const data = JSON.parse(reader.result);
           if (!data || typeof data !== "object") throw new Error("Invalid file");
 
-          if (typeof data.setupName === "string" && data.setupName.trim()) {
-            state.setupName = data.setupName.trim();
-          }
-          if (validRoleIds.includes(data.role)) state.role = data.role;
-          if (VALID_MACHINE_TYPES.includes(data.machineType)) {
-            state.machineType = data.machineType;
-          }
-          if (data.done && typeof data.done === "object") {
-            const { done } = pruneDone(data.done, catalog.version || 1);
-            state.done = done;
-          }
-          state.catalogVersion = catalog.version || 1;
-          saveState(state);
+          // Import into a NEW setup rather than overwriting the active one.
+          const imported = normalizeSetup(data, data.catalogVersion || 1);
+          store.setups.push(imported);
+          store.activeId = imported.id;
+          state = imported;
+          saveStore();
+          populateSetupSwitcher();
           render();
         } catch (err) {
           console.error(err);
@@ -514,5 +627,15 @@
 
   renderRenameHint();
   populateRoleSelect();
+  populateSetupSwitcher();
   render();
+
+  // #9 — offline / installable support. Requires serving over http(s).
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker
+        .register("./sw.js")
+        .catch((err) => console.warn("Service worker registration failed:", err));
+    });
+  }
 })();

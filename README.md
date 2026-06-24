@@ -15,9 +15,9 @@ A checklist app for tracking apps and tools as you set up a new machine. Pick yo
 ## Run locally
 
 ```bash
-npx serve .
+npx serve .                                                                                                           
 ```
-
+                                                                                                                                                                                                                                                                                                                                                                                                                                
 Then open the URL shown (e.g. `http://localhost:3000`). You can also open `index.html` directly in a browser if your setup allows it.
 
 ## Project structure
@@ -49,3 +49,7 @@ Edit **`data.js`**. The catalog is `window.SETUP_CATALOG` with:
 
 - Vanilla HTML, CSS, and JavaScript. No build step.
 - State key in `localStorage`: `machine-setup-mvp`.
+
+## License
+
+[MIT](LICENSE) © Nnaemeka Anaele

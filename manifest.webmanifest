@@ -1,0 +1,18 @@
+{
+  "name": "New Machine Setup",
+  "short_name": "Setup",
+  "description": "Checklist for setting up a new machine, tailored by role and platform.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f1114",
+  "theme_color": "#0f1114",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "type": "image/svg+xml",
+      "sizes": "any",
+      "purpose": "any maskable"
+    }
+  ]
+}
