@@ -16,6 +16,26 @@
   const DEFAULT_ROLE = "software-engineer";
   const LEGACY_DEFAULT_NAMES = ["New Mac setup", "New Linux setup", "New Windows setup"];
 
+  // Which categories are collapsed. A pure UI preference, kept out of the setup
+  // store so it never leaks into export/import. Holds category ids.
+  const COLLAPSE_KEY = "machine-setup-collapsed";
+  function loadCollapsed() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(COLLAPSE_KEY) || "[]");
+      return new Set(Array.isArray(arr) ? arr : []);
+    } catch (e) {
+      return new Set();
+    }
+  }
+  function saveCollapsed() {
+    try {
+      localStorage.setItem(COLLAPSE_KEY, JSON.stringify([...collapsed]));
+    } catch (e) {
+      /* storage full or unavailable — collapse state is non-critical */
+    }
+  }
+  const collapsed = loadCollapsed();
+
   const roles = catalog.roles || [];
   const validRoleIds = roles.map((r) => r.id);
 
@@ -373,21 +393,32 @@
       const { items, done: doneInCat } = categoryStats(cat);
       if (items.length === 0) return;
 
-      const section = document.createElement("section");
+      const section = document.createElement("details");
       section.className = "category";
+      section.dataset.categoryId = cat.id;
+      section.open = !collapsed.has(cat.id);
 
       section.innerHTML = `
-        <div class="category-head">
-          <h2 class="category-title">${escapeHtml(cat.title)}</h2>
-          ${
-            cat.description
-              ? `<p class="category-desc">${escapeHtml(cat.description)}</p>`
-              : ""
-          }
-          <div class="category-meta" data-category-meta="${escapeHtml(cat.id)}">${doneInCat} / ${items.length} done</div>
-        </div>
+        <summary class="category-head">
+          <span class="category-chevron" aria-hidden="true"></span>
+          <span class="category-headings">
+            <h2 class="category-title">${escapeHtml(cat.title)}</h2>
+            ${
+              cat.description
+                ? `<span class="category-desc">${escapeHtml(cat.description)}</span>`
+                : ""
+            }
+          </span>
+          <span class="category-meta" data-category-meta="${escapeHtml(cat.id)}">${doneInCat} / ${items.length} done</span>
+        </summary>
         <ul class="list" role="list"></ul>
       `;
+
+      section.addEventListener("toggle", () => {
+        if (section.open) collapsed.delete(cat.id);
+        else collapsed.add(cat.id);
+        saveCollapsed();
+      });
 
       const ul = section.querySelector(".list");
       items.forEach((item) => {

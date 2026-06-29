@@ -271,39 +271,81 @@ header {
 }
 
 .category {
-  margin-bottom: 2rem;
+  margin-bottom: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
 }
 
 .category-head {
-  margin-bottom: 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+/* Hide the native disclosure triangle (we draw our own chevron). */
+.category-head::-webkit-details-marker {
+  display: none;
+}
+
+.category-head:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.category-head:focus-visible {
+  outline: 2px solid var(--accent, #4493f8);
+  outline-offset: -2px;
+}
+
+.category-chevron {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+}
+
+.category[open] > .category-head .category-chevron {
+  transform: rotate(45deg);
+}
+
+.category-headings {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .category-title {
   font-size: 1.05rem;
   font-weight: 600;
-  margin: 0 0 0.25rem;
-}
-
-.category-desc {
-  font-size: 0.8rem;
-  color: var(--muted);
   margin: 0;
 }
 
+.category-desc {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin-top: 0.15rem;
+}
+
 .category-meta {
+  flex: none;
   font-size: 0.75rem;
   font-family: var(--font-mono);
   color: var(--muted);
-  margin-top: 0.35rem;
 }
 
 .list {
   list-style: none;
   margin: 0;
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  overflow: hidden;
+  border-top: 1px solid var(--border);
   background: var(--surface);
 }
 
